@@ -1,0 +1,41 @@
+# Example pr-loop config for the Databricks Labs DQX repo.
+# Copy to <dqx>/.pr-loop/config.yaml. This reproduces the original dqx-pr skill's behaviour.
+
+product_name: dqx
+
+agent_rules_file: AGENTS.md
+
+pr_template_file: .pr-loop/pr_template.md
+repo_pr_template: .github/pull_request_template.md
+
+commands:
+  unit_test: make test
+  lint: make lint
+  format: make fmt
+  pytest: .venv/bin/pytest
+  integration_env: "TZ=UTC"           # DQX integration/e2e tests fail without UTC
+
+paths:
+  src_root: src
+  package_prefix: "databricks.labs.dqx."
+  unit_tests: tests/unit
+  integration_tests: tests/integration
+  run_dir: .pr-loop/runs
+
+integration_smoke_set:
+  - tests/integration/test_apply_checks.py
+
+# Databricks auth preflight (OAuth may open a browser on re-auth).
+integration_preflight: "databricks current-user me -p my-databricks-profile >/dev/null 2>&1 || databricks auth login -p my-databricks-profile"
+
+git:
+  default_branch: main
+  gpg_sign: true
+  co_author_trailer: none             # user rule: never add an AI co-author trailer
+
+# Lead + Evaluator on Opus-level by default; workers cheaper. Override per run with
+# --lead-model / --evaluator-model / --worker-model.
+models:
+  lead: opus
+  evaluator: opus
+  worker: sonnet

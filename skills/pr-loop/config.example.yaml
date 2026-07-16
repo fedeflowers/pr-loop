@@ -1,0 +1,55 @@
+# pr-loop configuration — copy to <your-repo>/.pr-loop/config.yaml and edit.
+# The deterministic scripts and the SKILL read only this file to adapt to your repo.
+# (Resolution order: $PR_LOOP_CONFIG, .pr-loop/config.yaml, pr-loop.config.yaml, then this example.)
+
+product_name: my-project
+
+# File of contribution/agent rules read in Phase 0 and checked in EVERY verdict.
+# e.g. AGENTS.md, CONTRIBUTING.md, CLAUDE.md.
+agent_rules_file: AGENTS.md
+
+# PR body format. pr_template_file is filled in Phase 4; falls back to the plugin's
+# pr_template.example.md if the path does not exist. repo_pr_template is the upstream
+# source of truth to diff against if it drifts.
+pr_template_file: .pr-loop/pr_template.md
+repo_pr_template: .github/pull_request_template.md
+
+commands:
+  unit_test: make test        # or: pytest -q tests/unit
+  lint: make lint             # ruff + mypy, eslint, etc.
+  format: make fmt
+  pytest: pytest              # runner used for repro tests in the run dir
+  integration_env: ""         # env prefix for integration tests, e.g. "TZ=UTC"
+
+paths:
+  src_root: src               # diff scope + import graph root
+  package_prefix: ""          # dotted prefix to collapse the overview graph, e.g. "myco.pkg."
+  unit_tests: tests/unit
+  integration_tests: tests/integration
+  run_dir: .pr-loop/runs      # local-only artifacts; auto-added to .git/info/exclude
+
+# Fallback when select_integration_tests.py finds no diff-matching tests. Keep small (smoke set).
+integration_smoke_set:
+  - tests/integration
+
+# Optional one-shot preflight before the integration gate (auth, docker up, health probe).
+# Empty = skip. Example: "databricks current-user me -p my-profile || databricks auth login -p my-profile"
+integration_preflight: ""
+
+git:
+  default_branch: main
+  gpg_sign: false
+  co_author_trailer: none     # 'none' = do not add any AI co-author trailer
+
+modes:
+  default: budget             # budget (1 orchestrator + 2 sequential adversarial subagents)
+                              # team   (Lead + parallel workers + Evaluator — higher cost)
+
+# Model per role. Lead + Evaluator default to Opus-level (they do the reasoning-heavy work);
+# team-mode workers default to a cheaper model. Override per run at prompt time with
+# --lead-model / --evaluator-model / --worker-model. Values: opus | sonnet | haiku | fable
+# (the model-family aliases the Agent tool accepts).
+models:
+  lead: opus
+  evaluator: opus
+  worker: sonnet

@@ -1,0 +1,17 @@
+{
+  "name": "pr-loop",
+  "owner": {
+    "name": "fedeflowers"
+  },
+  "metadata": {
+    "description": "Single-plugin marketplace for the pr-loop verified-PR pipeline.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "pr-loop",
+      "source": "./",
+      "description": "Mailbox-driven verified-PR pipeline with markdown mailboxes, adversarial evaluation, a Mermaid impact chart, and an auto-opening report.html."
+    }
+  ]
+}

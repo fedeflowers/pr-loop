@@ -1,0 +1,5 @@
+# pr-loop local run artifacts (never commit; also excluded per-repo via .git/info/exclude)
+.pr-loop/runs/
+__pycache__/
+*.pyc
+.DS_Store

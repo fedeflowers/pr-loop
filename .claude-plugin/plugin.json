@@ -1,0 +1,10 @@
+{
+  "name": "pr-loop",
+  "version": "0.1.0",
+  "description": "Mailbox-driven verified-PR pipeline: adversarial Lead/Evaluator (and optional parallel workers) communicate through markdown mailboxes to turn an issue or task into a reviewed PR with a Mermaid impact chart and a self-contained, auto-opening report.html.",
+  "author": {
+    "name": "fedeflowers"
+  },
+  "keywords": ["pr", "code-review", "agents", "team", "verification", "mailbox", "workflow"],
+  "license": "MIT"
+}

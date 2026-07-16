@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Initialise a pr-loop run directory and its markdown mailbox. Zero LLM tokens.
+
+Creates <run_dir>/runs/<run-id>/ with the six mailbox files seeded from the templates in
+../mailbox/, and ensures the run root is git-ignored locally (never committed).
+
+Usage: init_run.py <run-id> [--mode budget|team]
+Prints the absolute run directory path.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _config import get, load  # noqa: E402
+from diff_symbols import REPO_ROOT  # noqa: E402
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
+MAILBOX_DIR = SKILL_DIR / "mailbox"
+MAILBOX = ["GOAL.md", "PLAN.md", "REPORT.md", "VERDICT.md", "STATE.md", "LOG.md"]
+
+
+def ensure_git_excluded(run_root: Path) -> None:
+    """Add the run root to .git/info/exclude (local-only) so artifacts never get committed."""
+    exclude = REPO_ROOT / ".git" / "info" / "exclude"
+    rel = run_root.relative_to(REPO_ROOT) if run_root.is_relative_to(REPO_ROOT) else run_root
+    entry = f"/{rel}/"
+    if exclude.parent.is_dir():
+        existing = exclude.read_text() if exclude.exists() else ""
+        if entry not in existing:
+            exclude.write_text(existing + ("" if existing.endswith("\n") or not existing else "\n") + entry + "\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("run_id")
+    parser.add_argument("--mode", default=None, choices=["budget", "team"])
+    args = parser.parse_args()
+
+    config = load()
+    run_root = REPO_ROOT / str(get(config, "paths.run_dir", ".pr-loop/runs"))
+    mode = args.mode or str(get(config, "modes.default", "budget"))
+    run_dir = run_root / args.run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    now = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    subs = {"{{RUN_ID}}": args.run_id, "{{MODE}}": mode, "{{TIMESTAMP}}": now,
+            "{{PRODUCT}}": str(get(config, "product_name", "pr-loop"))}
+    for name in MAILBOX:
+        dst = run_dir / name
+        if dst.exists():
+            continue
+        tmpl = MAILBOX_DIR / f"{Path(name).stem}.template.md"
+        text = tmpl.read_text() if tmpl.exists() else f"# {name}\n"
+        for k, v in subs.items():
+            text = text.replace(k, v)
+        dst.write_text(text)
+
+    # Exclude only the run artifacts dir (e.g. /.pr-loop/runs/) — NOT its parent, so a
+    # user-authored .pr-loop/config.yaml stays visible to git.
+    ensure_git_excluded(run_root)
+    print(str(run_dir.resolve()))
+    print(f"# mode={mode} · seeded {len(MAILBOX)} mailbox files", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
