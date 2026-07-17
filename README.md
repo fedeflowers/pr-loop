@@ -78,6 +78,7 @@ A ready-made example for Databricks Labs DQX lives in [`examples/dqx.config.yaml
 ```
 /pr-loop 123                 # resolve GitHub issue #123 (budget mode)
 /pr-loop 123 --mode team     # same, with parallel workers
+/pr-loop https://github.com/org/repo/pull/1319       # work an existing PR
 /pr-loop add retry to the S3 uploader with backoff   # free-text task
 ```
 
@@ -123,6 +124,19 @@ skills/pr-loop/
   scripts/*.py, preflight.sh
 examples/dqx.config.yaml
 ```
+
+## Troubleshooting
+
+- **`Unknown command: /pr-loop`** — the plugin's commands load at session start. After
+  `/plugin install pr-loop@pr-loop`, **restart Claude Code** (or start a new session) so the command
+  registers. You can also invoke the skill directly by name: `/pr-loop:pr-loop <args>`.
+- **`Failed to locate pr-loop SKILL.md` / scripts not found / no subagents spawned** — this was the
+  0.1.0 bug: the skill referenced its bundled files by relative path, which resolve against your
+  target repo, not the plugin. Fixed in 0.2.0 — update the plugin (below).
+- **After editing this repo, the change doesn't take effect** — Claude Code runs the **installed**
+  copy from `~/.claude/plugins/cache/...`, not your working tree. Push your changes, then
+  `/plugin marketplace update pr-loop` and `/plugin install pr-loop@pr-loop` (or reinstall). To test
+  local edits without publishing, launch Claude Code with `--plugin-dir <path-to-this-repo>`.
 
 ## Credit
 
