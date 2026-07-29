@@ -347,6 +347,49 @@ function runAllTests(SOURCE) {
     })
   })
 
+  // The plugin must stay repo-agnostic: every stack-specific string comes from the target
+  // repo's .pr-loop/config.yaml, never from the graph.
+  check('the graph assumes no language — a JS repo sees only its own commands', function () {
+    var jsBoot = merge(BOOT, {
+      commands: { unitTest: 'npm test', lint: 'npm run lint', reproTest: 'npx vitest run', integrationEnv: '' },
+    })
+    // A JS-shaped finding, so anything Python in a prompt came from the graph, not the fixture.
+    var jsBlocker = merge(BLOCKER, { reproTest: 'repro/c1_unicode.test.ts::collides' })
+    return run(BASE_ARGS, responder([{ gate: 'green', findings: [jsBlocker], refute: true }], { boot: jsBoot })).then(function (t) {
+      var shouldBeStackFree = t.agents.filter(function (a) {
+        return /^(impl:|verify:|refute:|integrate|integration)/.test(a.label || '')
+      })
+      assert(shouldBeStackFree.length > 0, 'no agents to check')
+      shouldBeStackFree.forEach(function (a) {
+        assert(!/pytest/.test(a.prompt), a.label + ' mentions pytest for a JS repo')
+        assert(!/repro\/[^\s]*\.py/.test(a.prompt), a.label + ' hardcodes a .py repro file')
+      })
+      var v = labelled(t, 'verify:')[0]
+      assert(/npx vitest run/.test(v.prompt), 'the configured repro command did not reach the verifier')
+      assert(/this repo's own test file naming and/.test(v.prompt), 'the verifier is not told to match the repo')
+      assert(/npm test/.test(byLabel(t, 'integrate#1').prompt), 'the configured unit-test command did not reach the gate')
+    })
+  })
+
+  check('commands.pytest still works as the legacy name for repro_test', function () {
+    var legacyBoot = merge(BOOT, {
+      commands: { unitTest: 'make test', lint: 'make lint', pytest: '.venv/bin/pytest' },
+    })
+    return run(BASE_ARGS, responder([{ gate: 'green', findings: [BLOCKER], refute: true }], { boot: legacyBoot })).then(function (t) {
+      assert(/\.venv\/bin\/pytest/.test(labelled(t, 'verify:')[0].prompt), 'the legacy commands.pytest was ignored')
+      assert(/\.venv\/bin\/pytest/.test(labelled(t, 'refute:')[0].prompt), 'the refuter did not get the repro command')
+    })
+  })
+
+  check('with neither key set, single-test runs fall back to the unit-test command', function () {
+    var bareBoot = merge(BOOT, { commands: { unitTest: 'go test ./...', lint: 'golangci-lint run' } })
+    return run(BASE_ARGS, responder([{ gate: 'green', findings: [BLOCKER], refute: true }], { boot: bareBoot })).then(function (t) {
+      var v = labelled(t, 'verify:')[0]
+      assert(/go test \.\/\.\.\./.test(v.prompt), 'no usable fallback reached the verifier')
+      assert(!/pytest/.test(v.prompt), 'fell back to pytest for a Go repo')
+    })
+  })
+
   check('the verify-lead is given the anti-anchoring read order', function () {
     return run(BASE_ARGS, responder([{ gate: 'green', findings: [] }])).then(function (t) {
       var vl = byLabel(t, 'verify-lead#1')

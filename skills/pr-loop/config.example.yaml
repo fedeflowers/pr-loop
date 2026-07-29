@@ -14,11 +14,16 @@ agent_rules_file: AGENTS.md
 pr_template_file: .pr-loop/pr_template.md
 repo_pr_template: .github/pull_request_template.md
 
+# How to build and check THIS repo. The plugin knows nothing about your stack — these five
+# commands are the whole contract, and they are the only place a language shows up.
 commands:
-  unit_test: make test        # or: pytest -q tests/unit
-  lint: make lint             # ruff + mypy, eslint, etc.
-  format: make fmt
-  pytest: pytest              # runner used for repro tests in the run dir
+  unit_test: make test        # the full fast suite.  py: pytest -q tests/unit · js: npm test · go: go test ./...
+  lint: make lint             # lint + types.         py: ruff + mypy · js: eslint + tsc · go: golangci-lint run
+  format: make fmt            # run before committing
+  repro_test: pytest          # runs ONE named test, not the whole suite — used for verifier repro
+                              # tests and the selected integration subset.
+                              # js: npx vitest run · go: go test -run
+  pytest: pytest              # legacy name for repro_test; kept so older configs keep working
   integration_env: ""         # env prefix for integration tests, e.g. "TZ=UTC"
 
 paths:

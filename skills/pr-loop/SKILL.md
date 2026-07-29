@@ -119,6 +119,28 @@ These are not instructions an agent may reinterpret; they are branches in `pr-gr
   If it is a PR: `gh pr view <n> --json title,body,labels,url,headRefName` (and `gh pr checkout <n>`
   when asked to work an existing PR). Otherwise use the task description as given.
 
+**Config gate — the plugin knows nothing about this repo.** Everything stack-specific comes from
+the repo's own `.pr-loop/config.yaml`. `_config.py` prints which file it resolved; if it fell back
+to the plugin's `config.example.yaml`, this repo has no config yet and the generic `make test` /
+`make lint` defaults will simply fail partway through the run.
+
+When that happens, do **not** launch the workflow. Instead:
+
+1. Work out how this repo actually builds and checks itself — read its `Makefile`, `package.json`
+   scripts, `pyproject.toml`, `justfile`, CI workflow, and its `AGENTS.md`/`CONTRIBUTING.md`.
+   The CI workflow is usually the most reliable source: it is what the repo runs for real.
+2. Write `<repo>/.pr-loop/config.yaml` from `$SKILL_DIR/config.example.yaml`, filling in
+   `commands.*`, `paths.*`, `agent_rules_file`, and `git.default_branch`.
+3. **Verify it before trusting it** — actually run `commands.unit_test` and `commands.lint` once
+   and show the user the result. A config that has not been run is a guess.
+4. Show the user the file and get it confirmed alongside the GOAL, then commit it to the repo. It
+   is a normal repo document, not a run artifact: it belongs in git so the next run and the next
+   contributor inherit it.
+
+The same applies to `agent_rules_file`. If the repo has no `AGENTS.md`/`CONTRIBUTING.md`, say so
+and agree with the user what to point at — the bootstrap node hard-stops on an unreadable rules
+file rather than proceeding without a compliance checklist.
+
 ### 2. Freeze the GOAL and get it confirmed — **the first human gate**
 
 Draft a numbered acceptance checklist of **observable behaviours** (not implementation details),

@@ -147,6 +147,32 @@ sign-off happens before and after, never mid-run:
 2. When the run returns SHIP, `report.html` opens and `pr_body.md` is waiting. **It creates the PR
    only when you explicitly ask**, after you've reviewed the draft.
 
+## The plugin knows nothing about your stack
+
+That is deliberate, and it is the whole portability story. The graph never names a language; every
+stack-specific string is read at bootstrap from **two documents that live in your repo**:
+
+| Document | What it carries | Who reads it |
+|---|---|---|
+| `.pr-loop/config.yaml` | how to build and check this repo — `unit_test`, `lint`, `format`, `repro_test`, paths, branch policy | the bootstrap node, which threads the commands into every downstream prompt |
+| `agent_rules_file` (your `AGENTS.md`, `CONTRIBUTING.md`, …) | how to write code here | read **in full** at bootstrap, distilled into a numbered checklist that every verdict must answer rule by rule |
+
+`repro_test` is the command that runs **one named test** rather than the whole suite — verifiers use
+it for repro tests, and the integration gate uses it for the selected subset. It falls back to the
+legacy `pytest` key, then to `unit_test`, so a Go or JS repo never sees a Python command:
+
+```yaml
+commands:
+  unit_test:  npm test          # or: pytest -q tests/unit · go test ./...
+  lint:       npm run lint      # or: ruff && mypy · golangci-lint run
+  repro_test: npx vitest run    # or: pytest · go test -run
+```
+
+If a repo has **no** `.pr-loop/config.yaml`, `/pr-loop` will not launch the graph. It reads your
+`Makefile` / `package.json` / CI workflow, drafts a config, **runs `unit_test` and `lint` once to
+prove the commands work**, and asks you to confirm it — then it belongs in git, so the next run and
+the next contributor inherit it. A config that has not been run is a guess.
+
 ## Configuration
 
 Everything repo-specific is in one file (`.pr-loop/config.yaml`); see

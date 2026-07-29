@@ -26,6 +26,16 @@ agent graph the workflow runtime executes, not a procedure the main session inte
 - **The two human gates moved outside the workflow**, because a running workflow accepts no user
   input: the session freezes and confirms the GOAL *before* launching, and creates the PR only on an
   explicit later request.
+- **Kept the repo-agnostic contract, and tightened it.** Everything stack-specific still comes
+  from the target repo's own `.pr-loop/config.yaml` and `agent_rules_file` — the graph names no
+  language. Added `commands.repro_test` (the command that runs ONE named test, used for verifier
+  repros and the selected integration subset), falling back to the legacy `commands.pytest` and
+  then to `commands.unit_test`, so a Go or JS repo never sees a Python command. Fixed the one place
+  the rewrite had leaked an assumption: verifiers were told to write repros as `.py` files.
+- **`/pr-loop` now refuses to launch without a repo config.** If `_config.py` falls back to the
+  plugin's generic example, the session drafts `.pr-loop/config.yaml` from the repo's Makefile /
+  package.json / CI workflow, *runs the commands once to prove they work*, and gets it confirmed
+  alongside the GOAL — instead of failing halfway through a run on a generic `make test`.
 - Requires Claude Code v2.1.154+ with dynamic workflows enabled.
 
 ## 0.2.0

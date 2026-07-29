@@ -109,7 +109,9 @@ const S_BOOTSTRAP = {
       required: ['unitTest', 'lint'],
       properties: {
         unitTest: { type: 'string' }, lint: { type: 'string' }, format: { type: 'string' },
-        pytest: { type: 'string' }, integrationEnv: { type: 'string' },
+        pytest: { type: 'string', description: 'legacy name for reproTest' },
+        reproTest: { type: 'string', description: 'command that runs ONE named test (commands.repro_test, else commands.pytest)' },
+        integrationEnv: { type: 'string' },
         integrationPreflight: { type: 'string' }, packagePrefix: { type: 'string' },
         srcRoot: { type: 'string' },
       },
@@ -274,6 +276,14 @@ function goalBlock() {
   return '## Frozen GOAL / SPEC (the only definition of done — it does not grow)\n' + GOAL_TEXT
 }
 
+// The command that runs ONE named test (a repro, or a selected integration test) rather than the
+// whole suite. Everything here comes from the target repo's config — the graph must never assume a
+// language. `commands.pytest` is the legacy name for this key; `commands.repro_test` is the neutral
+// one. Falling back to the full unit-test command is always safe, just slower.
+function reproCmd() {
+  return CMD.reproTest || CMD.pytest || CMD.unitTest || 'the repo\'s configured test command'
+}
+
 function logRule(actor, phaseName) {
   return 'Before you finish, append ONE row to ' + ctx.runDir + '/LOG.md: ' +
     '`| $(date -u +"%Y-%m-%d %H:%M") | ' + phaseName + ' | ' + actor + ' | <what you did / what you decided> |`. ' +
@@ -317,7 +327,8 @@ const boot = await agent([
   '',
   '## 2. Read the config',
   'Run `"$PY" "$SKILL_DIR/scripts/_config.py"` and read: commands.unit_test, commands.lint,',
-  'commands.format, commands.pytest, commands.integration_env, integration_preflight,',
+  'commands.format, commands.repro_test (fall back to commands.pytest \u2014 the command that runs ONE',
+  'named test rather than the whole suite), commands.integration_env, integration_preflight,',
   'paths.src_root, paths.package_prefix, product_name, agent_rules_file.',
   '',
   '## 3. Seed the run directory',
@@ -641,11 +652,13 @@ while (iteration < MAX_ITERATIONS) {
         rules(),
         '',
         '## The falsification gate — your prime directive',
-        'A finding may have severity=blocker ONLY if you write a concrete test that FAILS TODAY into',
-        ctx.runDir + '/repro/' + check.id + '_<name>.py (runnable with `' + (CMD.pytest || 'pytest') + '`),',
-        'or produce an exact reproducing input, and you have RUN it and seen it fail for your stated',
-        'reason. Report the runnable `path::test` in reproTest. If you cannot make the code fail, the',
-        'finding is severity=note. Notes never block. Opinions do not accumulate; only red tests do.',
+        'A finding may have severity=blocker ONLY if you write a concrete test that FAILS TODAY under',
+        ctx.runDir + '/repro/ (name it after this check, and use this repo\'s own test file naming and',
+        'extension — match the existing tests, do not assume a language), runnable with',
+        '`' + reproCmd() + '`, or produce an exact reproducing input; and you have RUN it and seen it',
+        'fail for your stated reason. Report the runnable identifier in reproTest. If you cannot make',
+        'the code fail, the finding is severity=note. Notes never block. Opinions do not accumulate;',
+        'only red tests do.',
         '',
         '## Also record what survived',
         'List every attack you tried that the code withstood in `attempts`. A verifier that reports',
@@ -684,7 +697,7 @@ while (iteration < MAX_ITERATIONS) {
                 goalBlock(),
                 '',
                 '## How to refute',
-                '1. Run the claimed repro test yourself (`' + (CMD.pytest || 'pytest') + ' ' + (f.reproTest || '') + '`).',
+                '1. Run the claimed repro test yourself (`' + reproCmd() + ' ' + (f.reproTest || '') + '`).',
                 '   If it does not exist, does not run, or passes, the claim is REFUTED.',
                 '   If it fails for a DIFFERENT reason than claimed, the claim is REFUTED.',
                 '2. Read the code and decide whether the failure is a real defect against the frozen',
@@ -821,7 +834,7 @@ if (decision === 'SHIP' && !SKIP_INTEGRATION) {
     '2. Select the subset: `"' + ctx.py + '" "' + ctx.skillDir + '/scripts/select_integration_tests.py"`.',
     '   That is the set of integration tests whose files import the changed modules or reference the',
     '   changed symbols. Do NOT run the full integration suite.',
-    '3. Run the subset with `' + (CMD.integrationEnv || '') + ' ' + (CMD.pytest || 'pytest') + ' <selected>`.',
+    '3. Run the subset with `' + (CMD.integrationEnv || '') + ' ' + reproCmd() + ' <selected>`.',
     '4. Same test-execution policy as the gate: only a failure whose root cause is demonstrably the',
     '   local environment counts as passing, and each one is listed with its concrete reason.',
     '   A real failure is a real failure.',
@@ -847,7 +860,7 @@ if (decision === 'SHIP' && !SKIP_INTEGRATION) {
       rules(),
       '',
       'Fix the cause, then re-run ONLY the failed tests with',
-      '`' + (CMD.integrationEnv || '') + ' ' + (CMD.pytest || 'pytest') + ' <failed tests>`.',
+      '`' + (CMD.integrationEnv || '') + ' ' + reproCmd() + ' <failed tests>`.',
       'Do not weaken a test to get green. Do not widen scope. Append what you changed to',
       ctx.runDir + '/IMPLEMENTATION.md and one row to ' + ctx.runDir + '/HISTORY.md (Side=implement,',
       'Iter=integration-repair). ' + logRule('integration-repair', 'Integration'),
@@ -859,7 +872,7 @@ if (decision === 'SHIP' && !SKIP_INTEGRATION) {
 
     integration = await agent(
       'Re-run the integration subset ' + JSON.stringify(integration.selected || []) + ' with ' +
-      '`' + (CMD.integrationEnv || '') + ' ' + (CMD.pytest || 'pytest') + '` and report the result. ' +
+      '`' + (CMD.integrationEnv || '') + ' ' + reproCmd() + '` and report the result. ' +
       'Classify local-environment failures per the pr-loop test-execution policy, listing the ' +
       'concrete environment reason for each. Do not fix anything — just report.',
       leadOpts('integration-recheck', 'Integration', S_INTEGRATION, 'integrator')
