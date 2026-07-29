@@ -510,7 +510,7 @@ while (iteration < MAX_ITERATIONS) {
         '5. Run your proving test with `' + (CMD.unitTest || 'make test') + '` scoped to it before finishing.',
         '',
         '## Write your result to ' + ctx.runDir + '/impl/' + t.id + '.md',
-        '(create the impl/ directory if needed): what you changed, why, and the proving-test output.',
+        '(the directory already exists): what you changed, why, and the proving-test output.',
         fanoutRule(ctx.runDir + '/impl/' + t.id + '.md'),
         '',
         'Then return the structured result.',

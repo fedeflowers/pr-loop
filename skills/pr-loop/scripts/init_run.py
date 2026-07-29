@@ -6,7 +6,7 @@ Creates <run_dir>/runs/<run-id>/ with the mailbox files seeded from the template
 
 The mailbox is how the pr-graph nodes coordinate: single-instance nodes (planner, leads,
 integrator, reporter) own these files; fan-out agents write only their own scratch file
-under impl/ or verify/, which is why nothing here needs locking.
+under impl/ or verify/ (and repro tests under repro/), which is why nothing here needs locking.
 
 Usage: init_run.py <run-id> [--mode <label>]
 Prints the absolute run directory path.
@@ -25,7 +25,13 @@ from diff_symbols import REPO_ROOT  # noqa: E402
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 MAILBOX_DIR = SKILL_DIR / "mailbox"
-MAILBOX = ["GOAL.md", "PLAN.md", "IMPLEMENTATION.md", "VERDICT.md", "HISTORY.md", "STATE.md", "LOG.md"]
+MAILBOX = [
+    "GOAL.md", "PLAN.md", "IMPLEMENTATION.md", "VERDICT.md", "HISTORY.md", "STATE.md", "LOG.md", "backlog.md",
+]
+# Scratch dirs owned by the fan-out agents: impl/ and verify/ take one file per agent, repro/ takes
+# the failing tests behind blockers. Seeded here so an agent writing with a plain shell redirect
+# (`cat > .../verify/x.md`) does not fail on a missing parent.
+SCRATCH_DIRS = ["impl", "verify", "repro"]
 
 
 def ensure_git_excluded(run_root: Path) -> None:
@@ -64,11 +70,14 @@ def main() -> int:
             text = text.replace(k, v)
         dst.write_text(text)
 
+    for name in SCRATCH_DIRS:
+        (run_dir / name).mkdir(exist_ok=True)
+
     # Exclude only the run artifacts dir (e.g. /.pr-loop/runs/) — NOT its parent, so a
     # user-authored .pr-loop/config.yaml stays visible to git.
     ensure_git_excluded(run_root)
     print(str(run_dir.resolve()))
-    print(f"# mode={mode} · seeded {len(MAILBOX)} mailbox files", file=sys.stderr)
+    print(f"# mode={mode} · seeded {len(MAILBOX)} mailbox files + {len(SCRATCH_DIRS)} scratch dirs", file=sys.stderr)
     return 0
 
 

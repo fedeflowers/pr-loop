@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **`backlog.md` is now seeded like the rest of the mailbox.** It was documented in the mailbox
+  table and named in three node prompts as the only place out-of-scope discoveries may go, but
+  `init_run.py` never created it — so an agent that read-then-edited instead of appending could drop
+  the finding rather than retry. Added to `MAILBOX` with a `backlog.template.md` stating the
+  append-only, one-bullet-per-finding convention.
+- **The fan-out scratch dirs (`impl/`, `verify/`, `repro/`) are created at seed time.** Only the
+  implementer prompt hedged with "create the impl/ directory if needed"; the verifier and repro-test
+  prompts did not, so a plain shell redirect (`cat > .../verify/x.md`) would fail on a missing
+  parent. Creating all three up front makes the three write sites uniform, and the stale hedge in
+  the implementer prompt is gone.
+
 ## 0.3.0 — graph engineering
 
 Replaces the session-driven loop with a **dynamic workflow**: the orchestration is now a JavaScript
