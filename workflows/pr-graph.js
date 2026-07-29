@@ -577,7 +577,20 @@ while (iteration < MAX_ITERATIONS) {
     // Never spend verifier tokens on code that fails the deterministic gate.
     gateFailure = gate.failureOutput || 'unit tests or lint are red (no output captured)'
     blockers = []
-    historyOfRounds.push({ iteration: iteration, outcome: 'gate RED', unitTest: gate.unitTest, lint: gate.lint })
+    historyOfRounds.push({
+      iteration: iteration,
+      outcome: 'gate RED',
+      tasks: round.map(function (t) { return { id: t.id, title: t.title, files: t.files || [], provingTest: t.provingTest } }),
+      implementers: results.map(function (r) { return { id: r.id, status: r.status, filesChanged: r.filesChanged || [] } }),
+      gate: { unitTest: gate.unitTest, lint: gate.lint, envFailures: gate.envFailures || [], failureOutput: gateFailure },
+      checks: [],
+      findings: [],
+      checkCount: 0,
+      candidates: 0,
+      survivingBlockers: 0,
+      refuted: 0,
+      note: 'Verification was skipped: no verifier tokens are spent on code that fails the deterministic gate.',
+    })
     log('Deterministic gate RED — skipping verification, looping back to implement')
     continue
   }
@@ -747,10 +760,28 @@ while (iteration < MAX_ITERATIONS) {
     .sort()
     .join('||')
 
+  // The full decision trace for this round. This is the ground truth of WHY the graph did what
+  // it did — the reasoning that used to be visible in the session transcript and is now inside a
+  // background run. The reporter copies it into graph_run.json verbatim; it never re-narrates it.
   historyOfRounds.push({
     iteration: iteration,
     outcome: blockers.length ? 'ITERATE' : 'SHIP',
-    checks: checks.length,
+    tasks: round.map(function (t) { return { id: t.id, title: t.title, files: t.files || [], provingTest: t.provingTest } }),
+    implementers: results.map(function (r) { return { id: r.id, status: r.status, filesChanged: r.filesChanged || [] } }),
+    gate: { unitTest: gate.unitTest, lint: gate.lint, envFailures: gate.envFailures || [] },
+    checks: checks.map(function (c) { return { id: c.id, lens: c.lens, focus: c.focus, specItem: c.specItem } }),
+    expectation: (checkPlan && checkPlan.expectation) || '',
+    findings: adjudicated.map(function (b) {
+      return {
+        symbol: b.symbol, claim: b.claim, lens: b.lens, checkId: b.checkId,
+        reproTest: b.reproTest || '', specItem: b.specItem,
+        votes: b.votes, refutedBy: b.refutedBy, survived: b.survives,
+        refutations: (b.refutations || []).filter(Boolean),
+      }
+    }),
+    // Counts, so the value returned to the session stays readable at a glance without
+    // anyone having to walk the arrays above.
+    checkCount: checks.length,
     candidates: adjudicated.length,
     survivingBlockers: blockers.length,
     refuted: dismissed.length,
@@ -892,41 +923,59 @@ const report = await agent([
   '',
   mailbox(),
   '',
-  '## Run outcome (computed by the graph — do not re-derive it)',
-  'decision: ' + decision,
-  'iterations: ' + iteration + ' of ' + MAX_ITERATIONS,
-  'round history: ' + JSON.stringify(historyOfRounds),
-  'surviving blockers: ' + JSON.stringify(blockers.map(function (b) { return { symbol: b.symbol, claim: b.claim, reproTest: b.reproTest } })),
-  'integration: ' + JSON.stringify(integration || (SKIP_INTEGRATION ? 'skipped by request' : 'not run — the loop did not reach SHIP')),
+  '## THE DECISION TRACE — copy this to disk VERBATIM, do not re-narrate it',
+  'This is the graph\'s own record of why the run went the way it did. It is ground truth: you did',
+  'not observe these rounds and you cannot reconstruct them. Write the JSON object below to',
+  ctx.runDir + '/graph_run.json EXACTLY as given — no summarising, no reordering, no "improving"',
+  'the wording. The report renderer reads that file directly and turns it into the explainability',
+  'page. If you paraphrase it, the page lies about what happened.',
+  '',
+  '```json',
+  JSON.stringify({
+    decision: decision,
+    iterations: iteration,
+    maxIterations: MAX_ITERATIONS,
+    graphShape: { maxImplementers: MAX_IMPLEMENTERS, refuters: REFUTERS, lenses: LENSES },
+    models: { implementer: IMPLEMENTER_MODEL, verifier: VERIFIER_MODEL },
+    rounds: historyOfRounds,
+    survivingBlockers: blockers.map(function (b) {
+      return { symbol: b.symbol, claim: b.claim, reproTest: b.reproTest, lens: b.lens, votes: b.votes, refutedBy: b.refutedBy }
+    }),
+    integration: integration || (SKIP_INTEGRATION ? 'skipped by request' : 'not run — the loop did not reach SHIP'),
+  }, null, 2),
+  '```',
   '',
   goalBlock(),
   '',
   '## Your job',
-  '1. `"' + ctx.py + '" "' + ctx.skillDir + '/scripts/build_graph.py" --out "' + ctx.runDir + '/graph.json"`',
+  '1. Write ' + ctx.runDir + '/graph_run.json — the decision trace above, verbatim. Do this FIRST,',
+  '   before anything else, and do not touch it again.',
+  '2. `"' + ctx.py + '" "' + ctx.skillDir + '/scripts/build_graph.py" --out "' + ctx.runDir + '/graph.json"`',
   '   → the 1-hop impact graph.',
-  '2. Assemble ' + ctx.runDir + '/report_data.json (schema in the header of render_report.py):',
+  '3. Assemble ' + ctx.runDir + '/report_data.json (schema in the header of render_report.py):',
   '   title, product, branch, mode ("graph"), ship_state (= the decision above), spec items with',
   '   their proving tests, change_cards and agents_md_compliance and adversarial_attempts merged',
-  '   from every verdict_iter*.json, the concept primer, integration results, the iteration log',
-  '   (use the round history above), and the raw unit-test and lint logs.',
-  '3. Concept primer: from the diff\'s imports, list ONLY the third-party APIs the change actually',
+  '   from every verdict_iter*.json, the concept primer, integration results, and the raw',
+  '   unit-test and lint logs. Do NOT re-derive the iteration log — the renderer reads',
+  '   graph_run.json for that.',
+  '4. Concept primer: from the diff\'s imports, list ONLY the third-party APIs the change actually',
   '   uses. One line each — what it does, why this PR needs it, and a stable doc link from your own',
   '   knowledge. No web fetching.',
-  '4. Draft the full PR description into ' + ctx.runDir + '/pr_body.md BEFORE rendering (the report',
+  '5. Draft the full PR description into ' + ctx.runDir + '/pr_body.md BEFORE rendering (the report',
   '   embeds it as an editable pane). Follow the repo\'s pr_template_file if the config names one,',
   '   else ' + ctx.skillDir + '/pr_template.example.md: summary, change-card table, the inlined',
   '   ```mermaid impact graph, ' + (ISSUE ? 'a `Resolves ' + ISSUE + '` line, ' : '') + 'and checked',
   '   test/doc boxes with a short prose note naming the decisive tests. Pick a title (conventional-',
   '   commit prefix, or a plain descriptive sentence).',
-  '5. `"' + ctx.py + '" "' + ctx.skillDir + '/scripts/render_report.py" "' + ctx.runDir + '"' +
+  '6. `"' + ctx.py + '" "' + ctx.skillDir + '/scripts/render_report.py" "' + ctx.runDir + '"' +
     (decision === 'SHIP' ? ' --open' : '') +
     (CMD.packagePrefix ? ' --package-prefix "' + CMD.packagePrefix + '"' : ''),
   decision === 'SHIP'
     ? '   → writes report.html and opens it in the browser, because the change is ready to ship.'
     : '   → writes report.html. Run that command EXACTLY as written — it deliberately omits the\n' +
       '     auto-open flag, because this run did not converge and must not present itself as ready.',
-  '6. Set ' + ctx.runDir + '/STATE.md to phase=report, the final ship state, and the iteration count.',
-  '7. Do NOT create the PR, do NOT push, do NOT commit anything from the run dir.',
+  '7. Set ' + ctx.runDir + '/STATE.md to phase=report, the final ship state, and the iteration count.',
+  '8. Do NOT create the PR, do NOT push, do NOT commit anything from the run dir.',
   '',
   logRule('reporter', 'Report'),
   '',

@@ -64,6 +64,26 @@ If the verify side disagrees — a blocker survives the refutation quorum — th
 the implement side with the failing repro test in hand. If it agrees, the run proceeds to the
 integration gate and the report.
 
+## The explainability page
+
+Every run ends with a self-contained `report.html` (Mermaid impact chart, editable PR draft, dark
+mode, opens via `file://`). Because the orchestration now runs in a background workflow rather than
+in your session, the report also has to explain **the run itself** — section **7b · How the graph
+decided** does that:
+
+- the path the run actually took, as a diagram — rounds, gate results, which round skipped
+  verification because the gate was red
+- per round: the tasks dispatched and the files each owned, the gate result (including failures
+  classified as local-environment, with the reason), and the checks the verify side derived
+  *together with the expectation it formed before reading the implementation*
+- per candidate blocker: the repro, the refutation vote (`refuted by 2 / 2`), the ruling, and —
+  when it was dismissed — **the refuters' actual reasons**
+
+That section is rendered from `graph_run.json`, which the script emits and the reporter node copies
+to disk **verbatim**. The script is the only thing that observed every round, so the page is
+grounded in its record rather than an agent's retelling. `render_report.py` reads that file
+directly; nothing paraphrases it.
+
 ## Everything is written down
 
 Nodes coordinate through markdown files in the run directory, not through a shared context:

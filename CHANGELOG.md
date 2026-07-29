@@ -20,7 +20,7 @@ agent graph the workflow runtime executes, not a procedure the main session inte
 - **Removed `skills/pr-loop/agents/{lead,worker,evaluator}.md`.** Node prompts live in the graph, so
   there is exactly one source of truth. `budget`/`team` modes are gone with them — the graph shape is
   now `graph.max_implementers` / `graph.refuters` / `graph.lenses` in the config.
-- **Added `tests/`** — a stubbed workflow runtime plus 37 scenario tests that execute the real graph
+- **Added `tests/`** — a stubbed workflow runtime plus 40 scenario tests that execute the real graph
   and assert its control flow (loop on disagreement, stop on agreement, gate-before-verify, thrash
   guard, fan-out models, dead-agent tolerance) without spending a token. Runs on node or QuickJS.
 - **The two human gates moved outside the workflow**, because a running workflow accepts no user
@@ -36,6 +36,14 @@ agent graph the workflow runtime executes, not a procedure the main session inte
   plugin's generic example, the session drafts `.pr-loop/config.yaml` from the repo's Makefile /
   package.json / CI workflow, *runs the commands once to prove they work*, and gets it confirmed
   alongside the GOAL — instead of failing halfway through a run on a generic `make test`.
+- **Restored (and deepened) run explainability.** Moving the loop into a background workflow hid
+  the reasoning that used to be visible in the session transcript, and the report's iteration log
+  had collapsed to a one-line summary per round. The script now emits its full decision trace —
+  tasks dispatched, gate results, derived checks, the verify side's independent expectation, and
+  the refutation vote and dismissal reason behind every candidate blocker — which the reporter
+  copies to `graph_run.json` verbatim. `render_report.py` renders it as section **7b · How the
+  graph decided**, including a diagram of the path the run actually took. Degrades cleanly when
+  the file is absent or malformed.
 - Requires Claude Code v2.1.154+ with dynamic workflows enabled.
 
 ## 0.2.0

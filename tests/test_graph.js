@@ -484,6 +484,58 @@ function runAllTests(SOURCE) {
     })
   })
 
+  // The orchestration now happens inside a background workflow, so the report is the only place
+  // a human can see WHY the run went the way it did. The script is the only observer of that, so
+  // its trace must reach the page unaltered.
+  check('the reporter is handed the decision trace and told to copy it verbatim', function () {
+    return run(BASE_ARGS, responder([
+      { gate: 'red' },
+      { gate: 'green', findings: [BLOCKER], refute: true },
+    ])).then(function (t) {
+      var rep = byLabel(t, 'reporter')
+      assert(/write it to[\s\S]*graph_run\.json|graph_run\.json EXACTLY as given/.test(rep.prompt),
+        'the reporter is not told to write graph_run.json verbatim')
+      assert(/do not re-narrate it/.test(rep.prompt), 'the reporter is not forbidden from paraphrasing the trace')
+      assert(/Do NOT re-derive the iteration log/.test(rep.prompt), 'the reporter may still invent an iteration log')
+      // The trace itself must be in the prompt, not a summary of it.
+      assert(/AssertionError in test_key/.test(rep.prompt), 'the gate failure is missing from the trace')
+      assert(/collides on unicode keys/.test(rep.prompt), 'the candidate finding is missing from the trace')
+      assert(/refutations/.test(rep.prompt), 'the refutation reasons are missing from the trace')
+    })
+  })
+
+  check('the trace records the refutation vote behind every candidate', function () {
+    return run(BASE_ARGS, responder([{ gate: 'green', findings: [BLOCKER, OTHER_BLOCKER], refute: true }])).then(function (t) {
+      var round = t.result.rounds[0]
+      eq(round.findings.length, 2, 'findings recorded')
+      round.findings.forEach(function (f) {
+        eq(f.votes, 2, 'votes for ' + f.symbol)
+        eq(f.refutedBy, 2, 'refutedBy for ' + f.symbol)
+        eq(f.survived, false, 'survived for ' + f.symbol)
+        assert(f.refutations.length > 0, 'no refutation reason recorded for ' + f.symbol)
+        assert(f.reproTest, 'no repro recorded for ' + f.symbol)
+        assert(f.lens, 'no lens recorded for ' + f.symbol)
+      })
+      assert(round.checks.length > 0, 'the derived checks were not recorded')
+      eq(round.gate.unitTest, 'pass', 'gate recorded')
+    })
+  })
+
+  check('a gate-RED round records why verification was skipped', function () {
+    return run(BASE_ARGS, responder([
+      { gate: 'red' },
+      { gate: 'green', findings: [] },
+    ])).then(function (t) {
+      var r = t.result.rounds[0]
+      eq(r.outcome, 'gate RED', 'outcome')
+      eq(r.gate.unitTest, 'fail', 'gate unitTest')
+      assert(/AssertionError in test_key/.test(r.gate.failureOutput), 'the failure output was not kept')
+      assert(/no verifier tokens are spent/.test(r.note || ''), 'the skip reason was not recorded')
+      eq(r.checks, [], 'checks recorded for a round that never verified')
+      assert(r.tasks.length > 0, 'the dispatched tasks were not recorded')
+    })
+  })
+
   check('the report opens only on SHIP and never creates the PR', function () {
     return run(BASE_ARGS, responder([{ gate: 'green', findings: [] }])).then(function (t) {
       var rep = byLabel(t, 'reporter')

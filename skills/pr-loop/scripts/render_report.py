@@ -18,6 +18,9 @@ Expects in <run_dir>:
       "unit_test_log": str, "lint_log": str
     }
   graph.json        — from build_graph.py
+  graph_run.json    — the pr-graph script's own decision trace, written verbatim by the
+                      reporter node: rounds, gate results, checks, and the refutation
+                      votes behind every candidate blocker. Renders as section 7b.
   (optional) mailbox files GOAL.md / PLAN.md / IMPLEMENTATION.md / VERDICT.md / HISTORY.md / STATE.md / LOG.md
 
 Writes <run_dir>/report.html — single file, opens via file://. Mermaid + marked load from
@@ -124,6 +127,145 @@ def ship_banner(state: str, mode: str) -> str:
         f'<span style="margin-left:10px;color:var(--muted)">mode: {esc(mode or "graph")}</span>'
         f'<div style="margin-top:.3rem;color:var(--fg)">{esc(verdict)}</div></div>'
     )
+
+
+def run_flow_mermaid(rounds: list) -> str:
+    """The path the graph actually took, round by round — not the abstract design."""
+    lines = ["graph TD", '  S(["start"])']
+    prev = "S"
+    for r in rounds:
+        n = r.get("iteration", "?")
+        impl = f"I{n}"
+        gate = f"G{n}"
+        nimpl = len(r.get("implementers") or r.get("tasks") or [])
+        lines.append(f'  {impl}["round {n} · {nimpl} implementer(s)"]')
+        lines.append(f"  {prev} --> {impl}")
+        g = r.get("gate", {})
+        green = g.get("unitTest") == "pass" and g.get("lint") == "pass"
+        lines.append(f'  {gate}{{"gate<br/>tests {esc(g.get("unitTest", "?"))} · lint {esc(g.get("lint", "?"))}"}}')
+        lines.append(f"  {impl} --> {gate}")
+        lines.append(f"  style {gate} stroke:{'#16a34a' if green else '#dc2626'},stroke-width:2px")
+        if not green:
+            prev = gate
+            continue
+        ver = f"V{n}"
+        nchecks = len(r.get("checks", []))
+        found = r.get("findings", [])
+        survived = [f for f in found if f.get("survived")]
+        lines.append(f'  {ver}["verify · {nchecks} check(s)<br/>{len(found)} candidate(s) · '
+                     f'{len(survived)} survived refutation"]')
+        lines.append(f"  {gate} -->|green| {ver}")
+        lines.append(f"  style {ver} stroke:{'#d97706' if survived else '#16a34a'},stroke-width:2px")
+        prev = ver
+    lines.append('  END(["report"])')
+    lines.append(f"  {prev} --> END")
+    return "\n".join(lines)
+
+
+def decision_trace_section(run_dir: Path) -> str:
+    """Explain WHY the run went the way it did.
+
+    Reads graph_run.json — the workflow script's own record, written verbatim by the reporter
+    node. The script is the only thing that observed every round, so this section is grounded in
+    its data rather than in an agent's retelling of it.
+    """
+    path = run_dir / "graph_run.json"
+    if not path.is_file():
+        return section(
+            "7b · How the graph decided",
+            "<p><i>graph_run.json not found — this run predates the decision trace, or the "
+            "reporter node did not write it.</i></p>",
+            open_=False,
+        )
+    try:
+        d = json.loads(path.read_text())
+    except json.JSONDecodeError as e:
+        return section("7b · How the graph decided", f"<p>graph_run.json is not valid JSON: {esc(e)}</p>")
+
+    shape = d.get("graphShape", {})
+    models = d.get("models", {})
+    rounds = d.get("rounds", [])
+    head = (
+        f"<p>The orchestration ran as a script, so these are decisions the graph <i>computed</i>, "
+        f"not judgements an agent reported. Shape: up to "
+        f"<b>{esc(d.get('maxIterations'))}</b> rounds · <b>{esc(shape.get('maxImplementers'))}</b> "
+        f"parallel implementers (<code>{esc(models.get('implementer'))}</code>) · "
+        f"<b>{esc(shape.get('refuters'))}</b> refuters per candidate blocker "
+        f"(<code>{esc(models.get('verifier'))}</code>).</p>"
+        f"<p>Lenses: {' '.join(badge(l) for l in shape.get('lenses', []))}</p>"
+        f'<div class="mermaid">{esc(run_flow_mermaid(rounds))}</div>'
+    )
+
+    blocks = []
+    for r in rounds:
+        n = r.get("iteration", "?")
+        g = r.get("gate", {})
+        rows = []
+        for t in r.get("tasks", []):
+            rows.append(f"<tr><td><code>{esc(t.get('id'))}</code></td><td>{esc(t.get('title'))}</td>"
+                        f"<td>{' '.join(f'<code>{esc(f)}</code>' for f in t.get('files', []))}</td>"
+                        f"<td><code>{esc(t.get('provingTest'))}</code></td></tr>")
+        tasks_html = (
+            "<h4>Dispatched</h4><table><thead><tr><th>task</th><th>what</th>"
+            f"<th>files it owned</th><th>proving test</th></tr></thead><tbody>{''.join(rows)}</tbody></table>"
+            if rows else ""
+        )
+
+        gate_html = (
+            f"<h4>Deterministic gate</h4><p>unit tests {badge(g.get('unitTest', 'n/a'))} · "
+            f"lint {badge(g.get('lint', 'n/a'))}</p>"
+        )
+        if g.get("envFailures"):
+            gate_html += ("<p><i>counted as passing (local environment):</i></p><ul>"
+                          + "".join(f"<li>{esc(x)}</li>" for x in g["envFailures"]) + "</ul>")
+        if r.get("note"):
+            gate_html += f"<p><b>{esc(r['note'])}</b></p>"
+        if g.get("failureOutput"):
+            gate_html += f"<pre>{esc(g['failureOutput'])}</pre>"
+
+        checks_html = ""
+        if r.get("checks"):
+            crows = "".join(
+                f"<tr><td><code>{esc(c.get('id'))}</code></td><td>{badge(c.get('lens', ''))}</td>"
+                f"<td>{esc(c.get('focus'))}</td></tr>" for c in r["checks"]
+            )
+            checks_html = ("<h4>Checks the verify side derived</h4>"
+                           + (f"<p><i>Its independent expectation, formed before reading "
+                              f"IMPLEMENTATION.md:</i> {esc(r['expectation'])}</p>" if r.get("expectation") else "")
+                           + f"<table><thead><tr><th>check</th><th>lens</th><th>what it tried to break</th>"
+                             f"</tr></thead><tbody>{crows}</tbody></table>")
+
+        findings_html = ""
+        if r.get("findings"):
+            frows = []
+            for f in r["findings"]:
+                verdict = "blocker" if f.get("survived") else "refuted"
+                why = ("<br/>".join(f"<i>{esc(x)}</i>" for x in f.get("refutations", []))
+                       if not f.get("survived") else "")
+                frows.append(
+                    f"<tr><td><code>{esc(f.get('symbol'))}</code></td><td>{esc(f.get('claim'))}"
+                    f"{'<br/>' + why if why else ''}</td>"
+                    f"<td><code>{esc(f.get('reproTest'))}</code></td>"
+                    f"<td>{esc(f.get('refutedBy'))} / {esc(f.get('votes'))}</td>"
+                    f"<td>{badge(verdict)}</td></tr>"
+                )
+            findings_html = (
+                "<h4>Candidate blockers, and how the quorum ruled</h4>"
+                "<p>Each candidate was handed to independent refuters told to default to "
+                "<i>refuted</i> when uncertain. A candidate survives only if a majority failed to "
+                "refute it <b>and</b> at least one reproduced it first-hand.</p>"
+                "<table><thead><tr><th>symbol</th><th>claim / why it was refuted</th>"
+                "<th>repro</th><th>refuted by</th><th>ruling</th></tr></thead>"
+                f"<tbody>{''.join(frows)}</tbody></table>"
+            )
+
+        outcome = r.get("outcome", "?")
+        blocks.append(
+            f"<details open><summary><b>Round {esc(n)}</b> — {badge(outcome)}</summary>"
+            f'<div class="sec">{tasks_html}{gate_html}{checks_html}{findings_html}</div></details>'
+        )
+
+    return section("7b · How the graph decided — every round, every refutation", head + "".join(blocks))
 
 
 def mailbox_section(run_dir: Path) -> str:
@@ -306,6 +448,7 @@ def main() -> int:
         f"<li><b>Iteration {i['n']}:</b> {esc(i['summary'])}</li>"
         for i in data.get("iterations", [])
     )
+    trace = decision_trace_section(run_dir)
     mermaid = mermaid_source(graph)
     ov_mermaid = overview_mermaid(graph)
     detail_cards = symbol_detail_cards(graph, args.package_prefix)
@@ -388,6 +531,8 @@ def main() -> int:
 {section("7 · Adversarial verification",
          f"<table><tr><th>Attack attempted</th><th>Result</th></tr>{attacks}</table>"
          f"<ul>{iterations}</ul>", open_=False)}
+
+{trace}
 
 {section("8 · Integration tests (selected subset)", integ_html, open_=False)}
 
