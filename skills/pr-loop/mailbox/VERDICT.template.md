@@ -1,22 +1,32 @@
 # VERDICT — {{RUN_ID}}
 
-> Written by the EVALUATOR each iteration. The machine-readable verdict lives in
-> `verdict_iter<n>.json` (schema in agents/evaluator.md); this file is the human-readable
-> summary. The orchestrator reads `decision` to choose the next step.
+> Written by the VERIFY-LEAD each iteration; the machine-readable twin lives in
+> `verdict_iter<n>.json`. The **decision is computed by the graph**, not chosen here: the script
+> counts the refutation votes and the verify-lead records the outcome. The implement-lead reads
+> this file at the top of the next round.
 
 - **Iteration:** <n>
 - **Decision:** SHIP | ITERATE | BLOCKED
 
 ## Why this decision
 
-<1–3 sentences. SHIP only if zero reproducible blockers, every SPEC item has a passing proving
-test, and every agent-rules compliance entry is pass or justified n/a.>
+<1–3 sentences. SHIP only when no candidate blocker survived refutation, every SPEC item has a
+passing proving test, and every agent-rules compliance entry is pass or justified n/a.>
 
-## Blockers (each REQUIRES a committed failing repro test)
+## Blockers — survived the refutation quorum
 
-| Symbol | Claim | Repro test | SPEC item |
-|--------|-------|------------|-----------|
-| …      | …     | `path::test` | #  |
+Each one REQUIRES a repro test that fails today. A majority of the independent refuters failed to
+refute it, and at least one of them reproduced it first-hand.
+
+| Symbol | Claim | Repro test | SPEC item | Votes (refuted / total) |
+|--------|-------|------------|-----------|-------------------------|
+| …      | …     | `path::test` | #       | 0 / 2                   |
+
+## Refuted candidates (recorded, never blocking)
+
+| Symbol | Claim | Why it was refuted |
+|--------|-------|--------------------|
+| …      | …     | …                  |
 
 ## Notes (non-blocking observations)
 

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Initialise a pr-loop run directory and its markdown mailbox. Zero LLM tokens.
 
-Creates <run_dir>/runs/<run-id>/ with the six mailbox files seeded from the templates in
+Creates <run_dir>/runs/<run-id>/ with the mailbox files seeded from the templates in
 ../mailbox/, and ensures the run root is git-ignored locally (never committed).
 
-Usage: init_run.py <run-id> [--mode budget|team]
+The mailbox is how the pr-graph nodes coordinate: single-instance nodes (planner, leads,
+integrator, reporter) own these files; fan-out agents write only their own scratch file
+under impl/ or verify/, which is why nothing here needs locking.
+
+Usage: init_run.py <run-id> [--mode <label>]
 Prints the absolute run directory path.
 """
 
@@ -21,7 +25,7 @@ from diff_symbols import REPO_ROOT  # noqa: E402
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 MAILBOX_DIR = SKILL_DIR / "mailbox"
-MAILBOX = ["GOAL.md", "PLAN.md", "REPORT.md", "VERDICT.md", "STATE.md", "LOG.md"]
+MAILBOX = ["GOAL.md", "PLAN.md", "IMPLEMENTATION.md", "VERDICT.md", "HISTORY.md", "STATE.md", "LOG.md"]
 
 
 def ensure_git_excluded(run_root: Path) -> None:
@@ -38,12 +42,12 @@ def ensure_git_excluded(run_root: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("run_id")
-    parser.add_argument("--mode", default=None, choices=["budget", "team"])
+    parser.add_argument("--mode", default=None, help="label recorded in the mailbox header (default: modes.default)")
     args = parser.parse_args()
 
     config = load()
     run_root = REPO_ROOT / str(get(config, "paths.run_dir", ".pr-loop/runs"))
-    mode = args.mode or str(get(config, "modes.default", "budget"))
+    mode = args.mode or str(get(config, "modes.default", "graph"))
     run_dir = run_root / args.run_id
     run_dir.mkdir(parents=True, exist_ok=True)
 

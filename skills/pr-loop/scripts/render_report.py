@@ -7,7 +7,7 @@ Expects in <run_dir>:
   report_data.json  — assembled by the orchestrator:
     {
       "title": str, "product": str|null, "issue_url": str|null, "branch": str,
-      "mode": "budget|team", "ship_state": "SHIP|BLOCKED|ITERATE",
+      "mode": "graph", "ship_state": "SHIP|BLOCKED|ITERATE",
       "spec": [{"id": int, "text": str, "status": "pass|fail", "proving_test": str}],
       "concept_primer": [{"api": str, "what": str, "why_used": str, "doc_url": str}],
       "change_cards": [{"symbol", "kind", "status", "what", "why", "impact", "verdict"}],
@@ -18,7 +18,7 @@ Expects in <run_dir>:
       "unit_test_log": str, "lint_log": str
     }
   graph.json        — from build_graph.py
-  (optional) mailbox files GOAL.md / PLAN.md / REPORT.md / VERDICT.md / STATE.md / LOG.md
+  (optional) mailbox files GOAL.md / PLAN.md / IMPLEMENTATION.md / VERDICT.md / HISTORY.md / STATE.md / LOG.md
 
 Writes <run_dir>/report.html — single file, opens via file://. Mermaid + marked load from
 CDN; offline falls back to a <pre>. With --open the report is opened in the default browser
@@ -38,7 +38,7 @@ BADGE = {"added": "#16a34a", "modified": "#2563eb", "impacted": "#d97706", "remo
          "n/a": "#6b7280", "survived": "#16a34a",
          "SHIP": "#16a34a", "ITERATE": "#d97706", "BLOCKED": "#dc2626"}
 
-MAILBOX_FILES = ["GOAL.md", "PLAN.md", "REPORT.md", "VERDICT.md", "STATE.md", "LOG.md"]
+MAILBOX_FILES = ["GOAL.md", "PLAN.md", "IMPLEMENTATION.md", "VERDICT.md", "HISTORY.md", "STATE.md", "LOG.md"]
 
 
 def esc(s: object) -> str:
@@ -121,7 +121,7 @@ def ship_banner(state: str, mode: str) -> str:
         f'<div style="border-left:6px solid {color};background:var(--banner-bg);border-radius:8px;'
         f'padding:.8rem 1rem;margin:1rem 0;">'
         f'<span style="font-size:20px;font-weight:700;color:{color}">{esc(state or "?")}</span>'
-        f'<span style="margin-left:10px;color:var(--muted)">mode: {esc(mode or "budget")}</span>'
+        f'<span style="margin-left:10px;color:var(--muted)">mode: {esc(mode or "graph")}</span>'
         f'<div style="margin-top:.3rem;color:var(--fg)">{esc(verdict)}</div></div>'
     )
 
@@ -134,7 +134,7 @@ def mailbox_section(run_dir: Path) -> str:
     for name, path in present:
         text = path.read_text()
         # STATE / VERDICT / LOG shown open; the large prose ones collapsed.
-        open_ = name in ("STATE.md", "VERDICT.md")
+        open_ = name in ("VERDICT.md", "HISTORY.md")
         blocks.append(
             f"<details {'open' if open_ else ''}><summary><b>{esc(name)}</b></summary>"
             f"<pre>{esc(text)}</pre></details>"
@@ -228,7 +228,7 @@ def pr_draft_section(run_dir: Path) -> str:
     pr_path = run_dir / "pr_body.md"
     if not pr_path.exists():
         return section("0 · PR description draft — editable",
-                       "<p><i>pr_body.md not drafted yet (Phase 4 step 5).</i></p>", open_=False)
+                       "<p><i>pr_body.md not drafted yet (the Report node writes it).</i></p>", open_=False)
     body = (
         f'<p>Edit the markdown on the left — the preview updates live. This page cannot write to '
         f'disk, so save your edits with <b>Download pr_body.md</b> (replaces '
@@ -360,7 +360,7 @@ def main() -> int:
 <p>branch <code>{esc(data.get('branch'))}</code>
 {f'&nbsp;·&nbsp;<a href="{esc(data["issue_url"])}">issue ↗</a>' if data.get('issue_url') else ''}</p>
 
-{ship_banner(data.get('ship_state', ''), data.get('mode', 'budget'))}
+{ship_banner(data.get('ship_state', ''), data.get('mode', 'graph'))}
 
 {pr_section}
 

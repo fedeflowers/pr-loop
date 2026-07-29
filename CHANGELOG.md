@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0 — graph engineering
+
+Replaces the session-driven loop with a **dynamic workflow**: the orchestration is now a JavaScript
+agent graph the workflow runtime executes, not a procedure the main session interprets turn by turn.
+
+- **Added `workflows/pr-graph.js`** — the whole pipeline as one script. The loop condition, the
+  fan-out, the refutation quorum, the thrash guard and the gate ordering are code, so intermediate
+  results stay in script variables instead of filling the session's context window.
+- **Two fan-out fleets, both on a cheap model.** The implement-lead dispatches N parallel
+  **implementers** (`sonnet`) over disjoint files; the verify-lead derives one check per lens and
+  dispatches N parallel **verifiers** (`sonnet`). Lead roles inherit the session model.
+- **Refutation quorum.** Every candidate blocker now faces K independent **refuters** prompted to
+  refute it, defaulting to refuted when uncertain. A blocker survives only on a majority plus at
+  least one first-hand reproduction — so the implementers only loop again on findings that held up.
+- **New mailbox files.** `IMPLEMENTATION.md` replaces `REPORT.md`, and `HISTORY.md` is new: an
+  append-only change history that **both sides** write to every round. `LOG.md` stays the flight
+  recorder. Fan-out agents write only their own `impl/`/`verify/` scratch file, so nothing races.
+- **Removed `skills/pr-loop/agents/{lead,worker,evaluator}.md`.** Node prompts live in the graph, so
+  there is exactly one source of truth. `budget`/`team` modes are gone with them — the graph shape is
+  now `graph.max_implementers` / `graph.refuters` / `graph.lenses` in the config.
+- **Added `tests/`** — a stubbed workflow runtime plus 32 scenario tests that execute the real graph
+  and assert its control flow (loop on disagreement, stop on agreement, gate-before-verify, thrash
+  guard, fan-out models, dead-agent tolerance) without spending a token. Runs on node or QuickJS.
+- **The two human gates moved outside the workflow**, because a running workflow accepts no user
+  input: the session freezes and confirms the GOAL *before* launching, and creates the PR only on an
+  explicit later request.
+- Requires Claude Code v2.1.154+ with dynamic workflows enabled.
+
 ## 0.2.0
 - **Fix: the pipeline never actually ran** (scripts weren't found, no subagents spawned, no mailbox).
   Root causes: the skill/command referenced bundled files by **relative** path (`scripts/…`,

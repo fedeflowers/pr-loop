@@ -1,10 +1,10 @@
 {
   "name": "pr-loop",
-  "version": "0.2.0",
-  "description": "Mailbox-driven verified-PR pipeline: adversarial Lead/Evaluator (and optional parallel workers) communicate through markdown mailboxes to turn an issue or task into a reviewed PR with a Mermaid impact chart and a self-contained, auto-opening report.html.",
+  "version": "0.3.0",
+  "description": "Verified-PR agent graph: a dynamic workflow plans, fans work out to parallel implementers, gates on tests+lint, then fans out adversarial verifiers whose findings must survive independent refutation \u2014 looping the implementers whenever the verify side disagrees. Ends with a Mermaid impact chart and a self-contained, auto-opening report.html.",
   "author": {
     "name": "fedeflowers"
   },
-  "keywords": ["pr", "code-review", "agents", "team", "verification", "mailbox", "workflow"],
+  "keywords": ["pr", "code-review", "agents", "verification", "mailbox", "workflow", "dynamic-workflows", "graph", "orchestration"],
   "license": "MIT"
 }

@@ -4,11 +4,11 @@
 
 product_name: my-project
 
-# File of contribution/agent rules read in Phase 0 and checked in EVERY verdict.
+# File of contribution/agent rules read by the bootstrap node and checked in EVERY verdict.
 # e.g. AGENTS.md, CONTRIBUTING.md, CLAUDE.md.
 agent_rules_file: AGENTS.md
 
-# PR body format. pr_template_file is filled in Phase 4; falls back to the plugin's
+# PR body format. pr_template_file is filled by the Report node; falls back to the plugin's
 # pr_template.example.md if the path does not exist. repo_pr_template is the upstream
 # source of truth to diff against if it drifts.
 pr_template_file: .pr-loop/pr_template.md
@@ -42,14 +42,33 @@ git:
   co_author_trailer: none     # 'none' = do not add any AI co-author trailer
 
 modes:
-  default: budget             # budget (1 orchestrator + 2 sequential adversarial subagents)
-                              # team   (Lead + parallel workers + Evaluator — higher cost)
+  default: graph              # recorded in the mailbox header; the pipeline is the pr-graph workflow
 
-# Model per role. Lead + Evaluator default to Opus-level (they do the reasoning-heavy work);
-# team-mode workers default to a cheaper model. Override per run at prompt time with
-# --lead-model / --evaluator-model / --worker-model. Values: opus | sonnet | haiku | fable
-# (the model-family aliases the Agent tool accepts).
+# Graph shape. These become the `args` that /pr-loop passes to the pr-graph workflow, and
+# every one of them is overridable per run at the prompt.
+graph:
+  max_iterations: 3           # hard cap on implement → gate → verify rounds (1–6)
+  max_implementers: 6         # parallel implementer agents per round (1–12).
+                              # They share ONE working tree, so the lead assigns disjoint files.
+  refuters: 2                 # independent agents that try to REFUTE each candidate blocker (1–5).
+                              # A blocker survives only if a majority fail to refute it AND at
+                              # least one of them personally reproduced it.
+  lenses:                     # one verifier fans out per lens, per round
+    - spec-coverage
+    - correctness
+    - edge-cases-and-regressions
+    - agent-rules-compliance
+    - security
+
+# Model per graph node. The fan-out roles are numerous and mechanical, so they default to a
+# cheaper model; the lead roles do the reasoning-heavy work and inherit the session model
+# unless you name one here. Values: opus | sonnet | haiku | fable.
+# Override per run at prompt time with --implementer-model / --verifier-model / --lead-model.
 models:
-  lead: opus
-  evaluator: opus
-  worker: sonnet
+  implementer: sonnet         # fan-out: one per task
+  verifier: sonnet            # fan-out: one per check, plus the refuters
+  # planner:       <unset>    # unset = inherit the session model (recommended for lead roles)
+  # implementLead: <unset>
+  # integrator:    <unset>
+  # verifyLead:    <unset>
+  # reporter:      <unset>

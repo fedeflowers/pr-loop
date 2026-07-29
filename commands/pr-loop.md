@@ -1,26 +1,35 @@
 ---
-description: Run the mailbox-driven verified-PR pipeline on an issue number, PR, or task description (optional --mode budget|team; per-role model overrides).
-argument-hint: <issue-number | PR | task description> [--mode budget|team] [--lead-model M] [--evaluator-model M] [--worker-model M]
-allowed-tools: ["Bash(echo:*)", "Bash(ls:*)", "Bash(command:*)"]
+description: Run the verified-PR agent graph on an issue number, PR, or task description. Freezes the GOAL with you, then launches the pr-graph dynamic workflow.
+argument-hint: <issue-number | PR | task description> [--iterations N] [--implementers N] [--refuters N] [--implementer-model M] [--verifier-model M] [--lead-model M] [--skip-integration]
+allowed-tools: ["Bash(echo:*)", "Bash(ls:*)", "Bash(command:*)", "Bash(date:*)"]
 ---
 
-## Locate the pr-loop skill (absolute path — do not use relative paths)
+## Context
 
 ```!
 echo "SKILL_DIR=${CLAUDE_PLUGIN_ROOT}/skills/pr-loop"
-ls "${CLAUDE_PLUGIN_ROOT}/skills/pr-loop/SKILL.md" >/dev/null 2>&1 && echo "OK: SKILL.md found" || echo "WARN: falling back to on-disk lookup in SKILL.md BOOTSTRAP"
+echo "RUN_STAMP=$(date -u +%Y%m%d-%H%M)"
+ls "${CLAUDE_PLUGIN_ROOT}/skills/pr-loop/SKILL.md" >/dev/null 2>&1 && echo "OK: SKILL.md found" || echo "WARN: falling back to the on-disk lookup in SKILL.md"
 ```
 
 ## Run the pipeline
 
-Read `${CLAUDE_PLUGIN_ROOT}/skills/pr-loop/SKILL.md` **by that absolute path** and execute it exactly
-for: **$ARGUMENTS**
+Read `${CLAUDE_PLUGIN_ROOT}/skills/pr-loop/SKILL.md` **by that absolute path** and follow it for:
+**$ARGUMENTS**
 
-- Use the `SKILL_DIR` printed above as the skill directory for every script/agent reference (this is
-  the skill's `BOOTSTRAP` step — if `CLAUDE_PLUGIN_ROOT` was empty, run the fallback resolver in the
-  SKILL's BOOTSTRAP section instead).
-- Phases 0–4 run automatically and stop at the human approval gate (the report opens in the browser).
-- Phase 5 (creating the PR) runs ONLY on an explicit later command from the user, after they have
-  seen the report and `pr_body.md`.
-- You are the orchestrator: you must actually run the deterministic scripts AND spawn the Lead and
-  Evaluator subagents via the Agent/Task tool — they coordinate through the markdown mailbox files.
+The pipeline is a dynamic workflow — an agent graph — not a loop you drive turn by turn. Your job
+in this session is the four steps in the SKILL:
+
+1. **Scout inline.** Read the config with `scripts/_config.py`; resolve the issue/PR with `gh`.
+2. **Freeze the GOAL and get the user to confirm it.** One short message, then wait. This is a hard
+   gate: a running workflow accepts no user input, so an unconfirmed GOAL cannot be fixed later.
+3. **Launch the graph.** Call the **Workflow** tool with `{name: "pr-loop:pr-graph", args: {...}}`,
+   passing the confirmed `goal`, the `issue`, the `RUN_STAMP` above as `timestamp`, and the graph
+   knobs from the config's `graph:`/`models:` blocks overridden by any flags in `$ARGUMENTS`. Pass
+   `args` as real JSON, not a JSON-encoded string. The run goes to the background — `/workflows`
+   shows live progress.
+4. **Report the outcome.** On SHIP, `report.html` has already opened; point the user at it and at
+   `pr_body.md`. On BLOCKED, surface the surviving blockers with their repro tests and stop.
+
+Do **not** create the PR. That is a second explicit human gate (SKILL step 5), and it runs only if
+the user asks for it later, after they have seen `pr_body.md`.

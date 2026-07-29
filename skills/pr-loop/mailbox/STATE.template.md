@@ -1,16 +1,18 @@
 # STATE — {{RUN_ID}}
 
-> Loop metadata maintained by the ORCHESTRATOR. One source of truth for "where are we".
-> Update the phase and iteration after every step so the run is resumable.
+> A human-readable snapshot of where the run is, written by the bootstrap node, then by the
+> integrator each round and the reporter at the end. The *authoritative* loop state lives in the
+> pr-graph script's variables — this file exists so a person (or a resumed session) can see the
+> shape of the run without reading the workflow transcript.
 
 - **Run id:** {{RUN_ID}}
 - **Product:** {{PRODUCT}}
-- **Mode:** {{MODE}}
-- **Models:** lead=<resolved> · evaluator=<resolved> · worker=<resolved>
+- **Pipeline:** {{MODE}}
 - **Created:** {{TIMESTAMP}}
-- **Mission signature:** <hash of GOAL acceptance criteria — detects goal drift>
-- **Phase:** 0-rules | 1-spec | 2-loop | 3-integration | 4-report | 5-pr
-- **Iteration:** 0 / 3
-- **Last decision:** —
-- **Ship state:** ITERATE
 - **Branch:** <feature branch>
+- **Models:** implementer=<resolved> · verifier=<resolved> · leads=<session model or resolved>
+- **Graph shape:** max_iterations=<n> · implementers=<n> · refuters=<n>
+- **Phase:** bootstrap | plan | implement | gate | verify | integration | report
+- **Iteration:** 0 / <max>
+- **Last decision:** —
+- **Ship state:** ITERATE | SHIP | BLOCKED

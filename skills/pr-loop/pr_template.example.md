@@ -2,7 +2,7 @@
 Generic pull-request body format for the pr-loop skill. Copy/adapt to mirror your repo's own
 .github/pull_request_template.md, then point `pr_template_file` in config.yaml at your copy.
 
-How Phase 4 fills it:
+How the Report node fills it:
 - ## Summary — 1-3 plain-language sentences on WHAT changed and WHY. Then the change-card table
   (symbol | change) and the ```mermaid impact graph (renders natively on GitHub).
 - ## Linked issues — a GitHub closing keyword ("Resolves #<n>") when an issue was given.

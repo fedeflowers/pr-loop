@@ -33,9 +33,24 @@ git:
   gpg_sign: true
   co_author_trailer: none             # user rule: never add an AI co-author trailer
 
-# Lead + Evaluator on Opus-level by default; workers cheaper. Override per run with
-# --lead-model / --evaluator-model / --worker-model.
+modes:
+  default: graph
+
+# Graph shape. DQX has a big integration suite, so the diff-selected subset matters more than
+# extra implementers; keep the fan-out modest and the refutation quorum strict.
+graph:
+  max_iterations: 3
+  max_implementers: 4
+  refuters: 2
+  lenses:
+    - spec-coverage
+    - correctness
+    - edge-cases-and-regressions
+    - agent-rules-compliance
+    - security
+
+# The fan-out roles are numerous and mechanical, so they run cheap; the lead roles inherit the
+# session model. Override per run with --implementer-model / --verifier-model / --lead-model.
 models:
-  lead: opus
-  evaluator: opus
-  worker: sonnet
+  implementer: sonnet
+  verifier: sonnet

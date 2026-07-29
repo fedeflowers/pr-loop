@@ -4,14 +4,14 @@
     "name": "fedeflowers"
   },
   "metadata": {
-    "description": "Single-plugin marketplace for the pr-loop verified-PR pipeline.",
-    "version": "0.2.0"
+    "description": "Single-plugin marketplace for the pr-loop verified-PR agent graph.",
+    "version": "0.3.0"
   },
   "plugins": [
     {
       "name": "pr-loop",
       "source": "./",
-      "description": "Mailbox-driven verified-PR pipeline with markdown mailboxes, adversarial evaluation, a Mermaid impact chart, and an auto-opening report.html."
+      "description": "Verified-PR agent graph built as a dynamic workflow: parallel implementers, a deterministic gate, adversarial verifiers with a refutation quorum, and an auto-opening report.html."
     }
   ]
 }
