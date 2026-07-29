@@ -13,6 +13,15 @@ executes in the background, spawning subagents according to control flow written
 - Your job in this session: **scout, freeze the GOAL, get the user to confirm it, launch the
   workflow, and hold the two human gates.** You do not orchestrate the iterations — the script does.
 
+> **This is a procedure to execute, not a document to summarize.** The pipeline is worthless unless
+> you actually (a) freeze a GOAL the user confirms and (b) **call the Workflow tool**. If you find
+> yourself explaining what the graph would do, or hand-spawning Lead/Evaluator subagents with the
+> Agent tool, stop — that is the pre-0.3.0 design and it is gone. One `Workflow` call runs the
+> whole pipeline.
+>
+> Invoking this skill **is** the opt-in that authorizes the Workflow tool. You do not need the user
+> to say "use a workflow" or type `ultracode`, and you must not ask them to.
+
 > Why a graph and not a loop: with a session loop, every intermediate result — every plan, diff,
 > test log, and verdict — lands in one context window, and the orchestrator's judgement drifts as
 > it fills. In a graph, the loop condition, the fan-out, the refutation quorum and the thrash guard
@@ -117,7 +126,7 @@ plus regression constraints and explicit out-of-scope items. Show it to the user
 reply. The workflow refuses to start without it, and it can never be renegotiated mid-run: the
 runtime takes no user input once a workflow is running.
 
-### 3. Launch the graph
+### 3. Launch the graph — this is the step the whole skill exists for
 
 Call the **Workflow** tool with `{name: "pr-loop:pr-graph", args: {...}}`:
 
@@ -140,6 +149,12 @@ Call the **Workflow** tool with `{name: "pr-loop:pr-graph", args: {...}}`:
   `graph:` and `models:` blocks, overridden by any flags in `$ARGUMENTS`.
 - Pass `args` as real JSON, never as a JSON-encoded string.
 - The run happens in the background. `/workflows` shows live progress; the session stays free.
+- Claude Code will show an approval card for the run (phases + a token caution). That is expected —
+  it is the runtime's own gate, not a sign anything is wrong.
+- If the name does not resolve (`Workflow "pr-loop:pr-graph" not found`), the installed plugin copy
+  predates 0.3.0. Fall back to `{scriptPath: "$SKILL_DIR/../../workflows/pr-graph.js", args: {...}}`
+  and tell the user to run `/plugin marketplace update pr-loop` then `/plugin install pr-loop@pr-loop`
+  and restart.
 
 ### 4. When it returns
 
