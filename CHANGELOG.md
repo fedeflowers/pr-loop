@@ -20,7 +20,7 @@ agent graph the workflow runtime executes, not a procedure the main session inte
 - **Removed `skills/pr-loop/agents/{lead,worker,evaluator}.md`.** Node prompts live in the graph, so
   there is exactly one source of truth. `budget`/`team` modes are gone with them — the graph shape is
   now `graph.max_implementers` / `graph.refuters` / `graph.lenses` in the config.
-- **Added `tests/`** — a stubbed workflow runtime plus 32 scenario tests that execute the real graph
+- **Added `tests/`** — a stubbed workflow runtime plus 37 scenario tests that execute the real graph
   and assert its control flow (loop on disagreement, stop on agreement, gate-before-verify, thrash
   guard, fan-out models, dead-agent tolerance) without spending a token. Runs on node or QuickJS.
 - **The two human gates moved outside the workflow**, because a running workflow accepts no user
